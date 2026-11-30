@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shine Forever</title>
+<style>
+:root{--bg:#03050b;--fg:#e8ecf5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:var(--bg);color-scheme:dark;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,5,11,.55);color:var(--fg);font:600 22px system-ui,sans-serif;letter-spacing:.04em;z-index:5;cursor:pointer;text-shadow:0 0 14px rgba(150,180,255,.6)}
+#cap{position:fixed;left:0;right:0;bottom:calc(9% + env(safe-area-inset-bottom,0px));text-align:center;font:500 19px/1.35 Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:.02em;color:var(--fg);text-shadow:0 0 14px rgba(150,180,255,.45);padding:0 24px;transition:opacity .6s}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<audio id="au" preload="auto"></audio>
+<input type="file" id="f" accept="audio/*" hidden>
+<div id="ov">♪ Şarkıyı seç ve başlat</div>
+<div id="cap"></div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),cap=document.getElementById('cap');
+const RAMP="..::;;iilltfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@";
+const CS=5,RH=6;let W,H,cols,rows,R,cx,cy;
+function resize(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+cols=Math.ceil(W/CS);rows=Math.ceil(H/RH);R=Math.min(W*0.2,H*0.16);cx=W/2;cy=H*0.43;ctx.font="bold "+(CS+1)+"px monospace";ctx.textBaseline="top"}
+addEventListener('resize',resize);resize();
+const hash=(i,j)=>{let h=(i*374761393+j*668265263)^(i*j);h=(h^(h>>>13))*1274126177;return(h^(h>>>16))>>>0};
+const n2=(x,y)=>Math.sin(x*1.7+Math.sin(y*1.3))*.5+Math.sin(y*2.3+Math.sin(x*.9+1))*.5;
+const fbm=(x,y)=>n2(x,y)*.55+n2(x*2.1+5,y*2.1)*.3+n2(x*4.3,y*4.3+9)*.15;
+const craters=[[-.35,-.3,.26],[.4,-.45,.17],[.15,.2,.3],[-.5,.35,.19],[.55,.3,.15],[-.05,-.65,.12],[.72,-.05,.11],[-.2,.68,.11],[-.74,-.05,.13],[.3,.62,.09],[-.62,-.5,.08]];
+const spots=[[-.3,.2,.13],[.38,-.28,.1],[.05,-.5,.07]];
+const caps=[[0.4,"If I was the moon, would you still look for the stars?"],[4.1,"Only if you promise me to shine forever"],[7.6,"But what if I can’t shine forever?"]];
+const A=2.3,sm=x=>x*x*(3-2*x);
+const sPos=T=>T<1?1:T<5?1-sm((T-1)/4):T<7.5?0:T<11.6?-sm((T-7.5)/4.1):-1;
+const au=document.getElementById("au"),ov=document.getElementById("ov"),f=document.getElementById("f");let started=false;
+const go=()=>au.play().then(()=>{started=true;ov.style.display="none"});
+ov.onclick=()=>f.click();
+f.onchange=()=>{const file=f.files[0];if(!file)return;au.src=URL.createObjectURL(file);au.loop=true;go().catch(()=>{ov.textContent="♪ Başlatmak için dokun";ov.onclick=()=>go()})};
+const ch=(b,h)=>RAMP[Math.max(0,Math.min(RAMP.length-1,Math.floor(b*(RAMP.length-1))+(h%3)-1))];
+function glow(x,y,r,c){const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,c[0]);g.addColorStop(.45,c[1]);g.addColorStop(1,c[2]);ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2)}
+let last="";
+function frame(ms){
+ const t=ms/1000,T=started?au.currentTime:0,s=sPos(T);
+ const sx=cx-s*A*R,mx=cx+s*A*R,e=Math.max(0,1-Math.abs(sx-mx)/(R*1.25));
+ const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#02030a");bg.addColorStop(.5,"#070b1c");bg.addColorStop(1,"#03050b");
+ ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ glow(sx,cy,R*1.5,["rgba(255,230,150,.45)","rgba(255,170,60,.18)","rgba(255,130,40,0)"]);
+ glow(sx,cy,R*(2.8+1.2*e),[`rgba(255,170,60,${.34+.2*e})`,`rgba(255,110,30,${.1+.08*e})`,"rgba(255,90,20,0)"]);
+ glow(mx,cy,R*1.9,["rgba(120,160,255,.2)","rgba(80,110,230,.07)","rgba(60,90,220,0)"]);
+ const lx=Math.max(-1,Math.min(1,(sx-mx)/(2*R)))*.85,lz=.6-1.1*e;
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+  const x=i*CS,y=j*RH,px=x+CS/2,py=y+RH/2,h=hash(i,j);
+  const mu=(px-mx)/R,mv=(py-cy)/R,dm=Math.hypot(mu,mv);
+  if(dm<1){ // MOON
+   const nz=Math.sqrt(1-dm*dm);
+   let b=Math.max(.07,mu*lx+nz*lz);
+   const mar=fbm(mu*2.2+3,mv*2.2);
+   b*=mar>.1?.62+.2*(1-Math.min(1,(mar-.1)*3)):1;
+   b*=.9+.18*fbm(mu*14,mv*14);
+   for(const[u,v,r]of craters){const d=Math.hypot(mu-u,mv-v)/r;if(d<1)b*=d>.8?1.3:.6+.35*d}
+   b+=Math.pow(1-nz,3)*(.12+.9*e);
+   b=Math.min(1,b);
+   ctx.fillStyle=`hsl(${214+(1-b)*34},${78-b*30}%,${14+b*68}%)`;
+   ctx.fillText(ch(b,h),x,y);continue}
+  const su=(px-sx)/R,sv=(py-cy)/R,ds=Math.hypot(su,sv);
+  if(ds<1){ // SUN
+   const nz=Math.sqrt(1-ds*ds),g=fbm(su*13+t*.35,sv*13-t*.25),g2=fbm(su*30-t*.5+4,sv*30+t*.4);
+   let b=.4+.55*Math.pow(nz,.5)+g*.22+g2*.1;
+   for(const[u,v,r]of spots){const d=Math.hypot(su-u,sv-v)/r;if(d<1)b*=d>.6?.78:.5}
+   if(ds>.92)b+=(ds-.92)*.9;
+   b=Math.min(1,b);
+   ctx.fillStyle=`hsl(${50-(1-b)*38},${b>.82?100-(b-.82)*330:100}%,${30+b*56}%)`;
+   ctx.fillText(ch(b,h+Math.floor(t*2)),x,y);continue}
+  if(ds<2.6){ // CORONA / FLARES
+   const ang=Math.atan2(sv,su),f=.5+.5*Math.sin(ang*7+t*.8)*Math.sin(ang*3-t*.5)+.25*Math.sin(ang*13-t*1.7)+.6*Math.pow(Math.abs(Math.sin(ang*5+t*.25)),10);
+   const ext=1+(.2+.32*f)*(1+2.6*e),k=(ds-1)/(ext-1);
+   if(k<1){const pr=(1-k)*(1-k);
+    if((h%1000)/1000<pr*.95){ctx.fillStyle=e>.5?`rgba(255,246,228,${pr})`:`rgba(255,${150+pr*90|0},${50+pr*40|0},${pr})`;ctx.fillText("`':;|/\\*+·"[h%11],x,y);continue}}}
+  if(h%61===0){ // stars
+   const tw=.25+.75*Math.abs(Math.sin(t*1.4+h)),big=h%7===0,hue=h%3?215:40;
+   ctx.fillStyle=`hsla(${hue},70%,85%,${tw*.8})`;ctx.fillText(big?"+":".",x,y);
+   if(big){ctx.fillStyle=`hsla(${hue},70%,85%,${tw*.35})`;ctx.fillText("-",x-CS,y);ctx.fillText("-",x+CS,y);ctx.fillText("|",x,y-RH);ctx.fillText("|",x,y+RH)}}
+ }
+ if(e>.8){glow(sx,cy,R*.5,[`rgba(255,255,240,${(e-.8)*2.5*.25})`,"rgba(255,230,180,.04)","rgba(255,220,150,0)"])}
+ let c="";for(const[a,q]of caps)if(T>=a)c=q;
+ if(c!==last){cap.style.opacity=0;setTimeout(()=>{cap.textContent=c;cap.style.opacity=1},300);last=c}
+ const fade=T<.5?1-T/.5:T>12.2?Math.min(1,(T-12.2)/.5):0;
+ if(fade>0){ctx.fillStyle=`rgba(3,5,11,${fade})`;ctx.fillRect(0,0,W,H)}
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
